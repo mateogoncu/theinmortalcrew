@@ -33,13 +33,15 @@
     }
     return s;
   };
-  const SPRITES = { green: sprite("150,255,120"), violet: sprite("190,140,255"), white: sprite("230,235,230") };
-  const KINDS = Object.keys(SPRITES);
+  const SPRITES = { green: sprite("150,255,120"), violet: sprite("190,140,255"), white: sprite("230,235,230"), pink: sprite("255,120,220"), teal: sprite("90,240,210") };
+  const CALM = ["green", "violet", "white"];
+  const TRIPPY = ["green", "violet", "pink", "teal", "violet"];
+  const kinds = () => level > 1 ? TRIPPY : CALM;
 
   const P = [];
-  let level = 1; // 1 tranqui, 2.4 volado
+  let level = 1; // 1 tranqui, >1 volado
   const add = (x, y, o = {}) => {
-    if (P.length > 260) P.shift();
+    if (P.length > (level > 1 ? 420 : 260)) P.shift();
     P.push({
       x, y,
       vx: o.vx ?? (Math.random() - .5) * .3,
@@ -49,16 +51,30 @@
       rot: Math.random() * 6.28, vr: (Math.random() - .5) * .01,
       life: 0, max: o.max ?? 260 + Math.random() * 220,
       a: o.a ?? .55,
-      k: o.k ?? KINDS[(Math.random() * KINDS.length) | 0],
+      k: o.k ?? kinds()[(Math.random() * kinds().length) | 0],
     });
   };
 
-  let last = 0, acc = 0, running = true;
+  let last = 0, acc = 0, running = true, nextExhale = 0;
+
+  // bocanada grande que entra rodando desde una esquina de abajo (solo modo volado)
+  const exhale = () => {
+    const left = Math.random() < .5;
+    const x0 = left ? -20 : W + 20, y0 = H * (.55 + Math.random() * .4);
+    for (let i = 0; i < 26; i++) {
+      add(x0, y0 + (Math.random() - .5) * 60, {
+        vx: (left ? 1 : -1) * (1.2 + Math.random() * 2.2), vy: -(.4 + Math.random() * 1.1),
+        r: 24 + Math.random() * 36, g: .45 + Math.random() * .4, a: .5, max: 240 + Math.random() * 160,
+      });
+    }
+  };
   const tick = (t) => {
     if (!running) return;
     const dt = Math.min(3, (t - last) / 16.7 || 1);
     last = t;
-    acc += dt * 0.09 * level * Math.min(1, W / 600); // menos humo en pantallas chicas
+    // menos humo en pantallas chicas, pero en modo volado no tan poco
+    acc += dt * 0.09 * level * (level > 1 ? Math.max(.65, Math.min(1, W / 600)) : Math.min(1, W / 600));
+    if (level > 1 && t > nextExhale) { if (nextExhale) exhale(); nextExhale = t + 5000 + Math.random() * 4000; }
     while (acc > 1) { acc--; add(Math.random() * W, H + 30, {}); }
     ctx.clearRect(0, 0, W, H);
     ctx.globalCompositeOperation = "screen"; // "screen" no satura a blanco como "lighter"

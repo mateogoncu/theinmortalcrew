@@ -116,8 +116,10 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
     const prev = S.cart[id] || 0;
     q = s.available ? Math.max(0, q) : 0;
     if (q === prev) return;
+    const lim = +S.settings.limit || 40, before = cartTotal();
     if (q) S.cart[id] = q; else delete S.cart[id];
     save();
+    if (before <= lim && cartTotal() > lim) toast(`👀 Ojo: te pasás del límite mensual de ${lim} g`);
     if (from && q > prev) {
       const r = from.getBoundingClientRect();
       FX.pop(r.left + r.width / 2, r.top, `+${q - prev} g`);
@@ -125,7 +127,7 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
       const cb = $("#cartBtn");
       cb.classList.remove("bump"); void cb.offsetWidth; cb.classList.add("bump");
     }
-    refreshCart();
+    refreshCart(id);
   }
 
   function qtyCtl(s, big) {
@@ -135,6 +137,25 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
     else if (!q) inner = `<button class="add" data-act="add" data-id="${s.id}" type="button">+ 1 g</button>`;
     else inner = `<div class="stepper"><button data-act="dec" data-id="${s.id}" type="button" aria-label="Quitar 1 g">−</button><b>${q} g</b><button data-act="add" data-id="${s.id}" type="button" aria-label="Sumar 1 g">+</button></div>`;
     return `<div class="qty${big ? " big" : ""}" data-qty="${s.id}">${inner}</div>`;
+  }
+
+  const QUICK = [5, 10, 25];
+  function quickCtl(s, fake) {
+    if (!s.available) return "";
+    return `<div class="quick" role="group" aria-label="Sumar rápido">${QUICK.map(n => fake
+      ? `<span>+${n}</span>`
+      : `<button type="button" data-act="addN" data-id="${s.id}" data-n="${n}" aria-label="Sumar ${n} g">+${n}</button>`).join("")}</div>`;
+  }
+
+  /* Actualiza el control de cantidad sin re-crearlo si ya era un stepper,
+     así la animación de entrada solo corre cuando aparece por primera vez. */
+  function updateQtyEl(el) {
+    const s = byId(el.dataset.qty);
+    if (!s) return;
+    const q = S.cart[s.id] || 0;
+    const st = el.querySelector(".stepper");
+    if (st && q > 0 && s.available) { st.querySelector("b").textContent = `${q} g`; return; }
+    el.outerHTML = qtyCtl(s, el.classList.contains("big")).replace('class="stepper"', 'class="stepper fresh"');
   }
 
   function buildMessage() {
@@ -147,11 +168,11 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
     return lines.join("\n");
   }
 
-  function refreshCart() {
+  function refreshCart(changedId) {
     const total = cartTotal();
     $("#cartCount").textContent = `${total} g`;
     $("#cartBtn").classList.toggle("has", total > 0);
-    $$("[data-qty]").forEach(el => { const s = byId(el.dataset.qty); if (s) el.outerHTML = qtyCtl(s, el.classList.contains("big")); });
+    $$(changedId ? `[data-qty="${changedId}"]` : "[data-qty]").forEach(updateQtyEl);
     const bar = $("#orderbar");
     const items = cartItems();
     const show = total > 0 && !document.body.classList.contains("is-admin") && $("#drawer").hidden;
@@ -264,7 +285,7 @@ ${items.length ? `
   <div class="thc-mini"><span>THC</span><i><u style="width:${thcW}%"></u></i><b>${thcTxt(s)}</b></div>
   <div class="tags">${s.flavors.slice(0, 3).map(f => `<span class="tag">${esc(f)}</span>`).join("")}</div>
   ${s.effects.length ? `<p class="eff">✦ ${s.effects.slice(0, 3).map(esc).join(" · ")}</p>` : ""}
-  <div class="card-foot"><span class="stock">${out ? "Volvé pronto" : `Tanda ${esc(s.batch)}`}</span>${preview ? `<div class="qty"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s)}</div>
+  <div class="card-foot">${out ? `<span class="stock">Volvé con la próxima tanda</span>` : quickCtl(s, preview)}${preview ? `<div class="qty"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s)}</div>
 </div></article>`;
   }
 
@@ -383,8 +404,8 @@ ${admin ? `<div class="admin-strip"><span>👀 Vista previa como socio${s.status
       ${s.cbd ? `<p class="cbd">CBD ${esc(s.cbd)}</p>` : ""}
     </div>
     <div class="d-buy">
-      <div><b class="d-stock">${s.available ? "Disponible" : "Agotada"}</b><span>${s.available ? "Sumá de a 1 g a tu pedido" : "Esperá la próxima tanda"}</span></div>
-      ${admin ? `<div class="qty big"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s, true)}
+      <div><b class="d-stock">${s.available ? "Disponible" : "Agotada"}</b><span>${s.available ? "Sumá de a 1 g o usá los atajos" : "Esperá la próxima tanda"}</span></div>
+      <div class="d-qty">${quickCtl(s, admin)}${admin ? `<div class="qty big"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s, true)}</div>
     </div>
     ${tagRow("Sabores y aroma", s.flavors)}
     ${tagRow("Efectos", s.effects, "eff-tag")}
@@ -694,6 +715,7 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
   const A = {
     add: el => setQty(el.dataset.id, (S.cart[el.dataset.id] || 0) + 1, el),
     dec: el => setQty(el.dataset.id, (S.cart[el.dataset.id] || 0) - 1),
+    addN: el => setQty(el.dataset.id, (S.cart[el.dataset.id] || 0) + +el.dataset.n, el),
     openCart: () => openDrawer(),
     closeCart: () => closeDrawer(),
     clear: () => { S.cart = {}; save(); refreshCart(); },
@@ -913,7 +935,7 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
     S.volado = on; save();
     document.body.classList.toggle("volado", on);
     $("#vibe").setAttribute("aria-pressed", on);
-    FX.setLevel(on ? 2.6 : 1);
+    FX.setLevel(on ? 4.2 : 1);
   }
 
   /* ================= arranque ================= */

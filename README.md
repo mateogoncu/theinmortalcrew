@@ -9,10 +9,10 @@ Arriba a la derecha está el selector **Ver como: Socio / Admin**.
 
 **Socio**
 - Catálogo con filtros (tipo, momento del día, efectos, sabores, THC mínimo, ocultar agotadas), búsqueda y orden.
-- Botón `+ 1 g` en cada variedad (las agotadas no se pueden pedir); el pedido avisa del límite mensual.
+- Botón `+ 1 g` y atajos `+5 / +10 / +25` en cada variedad (las agotadas no se pueden pedir); el pedido avisa del límite mensual.
 - Ficha de cada variedad: galería, THC, sabores, efectos, terpenos, ficha de cultivo (fechas, sala, luz, CO₂…) y la bitácora/blog con texto, fotos y videos.
 - "Copiar pedido": copia la lista al portapapeles para pegarla en WhatsApp (o la abre directo en WhatsApp).
-- "Modo volado": sube los efectos (humo, chalas, colores).
+- "Modo volado": más humo con bocanadas, distorsión ondulada en las imágenes, colores que rotan.
 
 **Admin**
 - Panel para marcar cada variedad como disponible/agotada, publicar/ocultar y borrar.
