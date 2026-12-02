@@ -278,7 +278,12 @@ input[type=range] { width: 100%; accent-color: var(--lime); }
 .stepper { display: flex; align-items: center; background: var(--lime); color: var(--lime-ink); border-radius: 999px; height: 40px; box-shadow: 0 0 20px rgba(157, 255, 79, .35); }
 .stepper.fresh { animation: popIn .3s var(--ease); }
 .stepper b { transition: transform .15s var(--ease); }
-.stepper button:active + b, .stepper b:has(+ button:active) { transform: scale(1.2); }
+.stepper button:active + b, .stepper b:has(+ button:active),
+.stepper button.held + b, .stepper b:has(+ button.held) { transform: scale(1.2); }
+/* mantener apretado sin que el celu seleccione texto ni abra el menú */
+.qty { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.qty button { touch-action: manipulation; }
+.stepper button.held { background: rgba(7, 16, 10, .14); }
 .quick { position: relative; z-index: 2; display: flex; gap: 4px; }
 .quick button, .quick span { min-width: 40px; height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid rgba(157, 255, 79, .35); background: rgba(157, 255, 79, .08); color: var(--lime); font-weight: 700; font-size: 13px; display: inline-grid; place-items: center; transition: background .15s, transform .12s var(--ease), box-shadow .2s; }
 .quick button:hover { background: rgba(157, 255, 79, .2); box-shadow: 0 0 14px rgba(157, 255, 79, .35); }

@@ -813,6 +813,52 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
     if (fn) { e.preventDefault(); fn(el, e); }
   });
 
+  /* Mantener apretado + / −: arranca de a 1 g y va acelerando.
+     Un toque corto sigue funcionando como click normal. */
+  const HOLD = { delay: 500, start: 450, accel: .88, min: 55 };
+  let hold = null, swallowClick = false;
+  // el control se re-crea al cambiar (p. ej. "+ 1 g" pasa a stepper, o el drawer se redibuja):
+  // lo volvemos a buscar por variedad y posición
+  const holdBtn = () => $$(`[data-qty="${hold.id}"]`)[hold.idx]?.querySelector(`[data-act="${hold.act}"]`);
+  function holdStep() {
+    const btn = holdBtn();
+    if (!btn) return stopHold();
+    const now = performance.now(), fx = hold.act === "add" && now - hold.fx > 240; // efectos de a ratos, no en cada gramo
+    if (fx) hold.fx = now;
+    hold.steps++;
+    setQty(hold.id, (S.cart[hold.id] || 0) + (hold.act === "add" ? 1 : -1), fx ? btn : null);
+    const nb = holdBtn();
+    if (!nb || !S.cart[hold.id]) return stopHold();
+    nb.classList.add("held");
+    hold.wait = Math.max(HOLD.min, hold.wait * HOLD.accel);
+    hold.t = setTimeout(holdStep, hold.wait);
+  }
+  function stopHold() {
+    if (!hold) return;
+    clearTimeout(hold.t);
+    $$(".held").forEach(b => b.classList.remove("held"));
+    // el click que llega al soltar (aunque sea sobre otro botón) no tiene que contar
+    if (hold.steps) swallowClick = true;
+    hold = null;
+  }
+  const release = () => { stopHold(); if (swallowClick) setTimeout(() => swallowClick = false, 400); };
+  document.addEventListener("pointerdown", e => {
+    const el = e.target.closest('.qty [data-act="add"], .qty [data-act="dec"]');
+    if (!el || e.button > 0) return;
+    stopHold(); swallowClick = false;
+    const idx = $$(`[data-qty="${el.dataset.id}"]`).indexOf(el.closest(".qty"));
+    hold = { id: el.dataset.id, act: el.dataset.act, idx, x: e.clientX, y: e.clientY, steps: 0, fx: 0, wait: HOLD.start };
+    hold.t = setTimeout(holdStep, HOLD.delay);
+  });
+  // si el dedo se desliza (scroll), no es un "mantener apretado"
+  document.addEventListener("pointermove", e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 14) stopHold(); }, { passive: true });
+  ["pointerup", "pointercancel", "blur"].forEach(t => addEventListener(t, release));
+  document.addEventListener("visibilitychange", release);
+  document.addEventListener("click", e => {
+    if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener("contextmenu", e => { if (e.target.closest(".qty")) e.preventDefault(); });
+
   document.addEventListener("input", e => {
     const t = e.target;
     if (t.id === "q") { F.q = t.value; renderGrid(); return; }
