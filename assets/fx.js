@@ -23,6 +23,13 @@
   const SZ = SCALE / 0.5; // mismo tamaño visual de las bocanadas en cualquier resolución
   const FRAME = lite ? 1000 / 30 : 1000 / 60; // tope de fps (en pantallas de 120 Hz no hace falta más)
   let W = 0, H = 0, cssW = 0;
+  /* "submarino": niebla por encima del contenido en modo volado. Es muy borrosa,
+     así que alcanza con una resolución bajísima y casi no cuesta nada dibujarla. */
+  const fog = document.createElement("canvas");
+  fog.id = "fog";
+  const fctx = fog.getContext("2d");
+  const FS = lite ? 0.16 : 0.22;
+  let FW = 0, FH = 0, ceiling = null;
   // En iOS la barra de direcciones aparece/desaparece al scrollear y dispara "resize":
   // solo re-dimensionamos si cambia el ancho, y el alto cubre la pantalla completa.
   const resize = () => {
@@ -33,6 +40,15 @@
     W = cv.width = Math.ceil(cssW * SCALE);
     H = cv.height = Math.ceil(cssH * SCALE);
     cv.style.height = cssH + "px";
+    FW = fog.width = Math.ceil(cssW * FS);
+    FH = fog.height = Math.ceil(cssH * FS);
+    fog.style.height = cssH + "px";
+    // el humo se junta arriba, como en un auto cerrado
+    ceiling = fctx.createLinearGradient(0, 0, 0, FH);
+    ceiling.addColorStop(0, "rgba(214,224,216,.16)");
+    ceiling.addColorStop(.4, "rgba(214,224,216,.06)");
+    ceiling.addColorStop(1, "rgba(214,224,216,.02)");
+    blobs.forEach(placeBlob);
   };
 
   const sprite = (rgb) => {
@@ -53,6 +69,51 @@
   const CALM = ["green", "violet", "white"];
   const TRIPPY = ["green", "violet", "pink", "teal", "violet"];
   const kinds = () => level > 1 ? TRIPPY : CALM;
+
+  // nubes de niebla: grandes, lentas, girando apenas
+  const FOG_SPRITES = [sprite("222,230,224"), sprite("222,230,224"), sprite("210,200,235"), sprite("200,235,210")];
+  const blobs = Array.from({ length: lite ? 9 : 14 }, (_, i) => ({ k: i % FOG_SPRITES.length }));
+  function placeBlob(b) {
+    const m = Math.max(FW, FH);
+    b.r = m * (.2 + Math.random() * .3);
+    b.x = Math.random() * FW;
+    b.y = FH * Math.pow(Math.random(), 1.4); // más densa arriba
+    b.vx = (Math.random() - .5) * FW * .0016;
+    b.vy = (Math.random() - .5) * FH * .0004;
+    b.rot = Math.random() * 6.28; b.vr = (Math.random() - .5) * .004;
+    b.a = .3 + Math.random() * .5; b.ph = Math.random() * 6.28;
+  }
+  let fogAmt = 0, fogDrawn = false;
+  const drawFog = (t, dt) => {
+    const target = level > 1 ? 1 : 0;
+    // se llena en ~5 s; al salir del modo volado se "ventila" en ~2 s
+    fogAmt = target > fogAmt ? Math.min(1, fogAmt + dt / 300) : Math.max(0, fogAmt - dt / 120);
+    if (!fogAmt) {
+      if (fogDrawn) { fctx.clearRect(0, 0, FW, FH); fog.style.visibility = "hidden"; fogDrawn = false; }
+      return;
+    }
+    if (!fogDrawn) { fog.style.visibility = "visible"; fogDrawn = true; }
+    const amt = fogAmt * fogAmt * (3 - 2 * fogAmt); // suavizado
+    fctx.clearRect(0, 0, FW, FH);
+    fctx.globalAlpha = amt;
+    fctx.fillStyle = ceiling;
+    fctx.fillRect(0, 0, FW, FH);
+    for (const b of blobs) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vr * dt;
+      if (b.x - b.r > FW) b.x = -b.r; else if (b.x + b.r < 0) b.x = FW + b.r;
+      if (b.y - b.r > FH) b.y = -b.r; else if (b.y + b.r < 0) b.y = FH + b.r;
+      // mientras se llena, el humo baja desde el techo
+      const fill = Math.min(1, Math.max(0, amt * 1.8 - (b.y / FH) * .8));
+      const a = b.a * fill * Math.max(0, .35 + .65 * Math.sin(t / (2200 + b.k * 500) + b.ph));
+      if (a <= .01) continue;
+      fctx.globalAlpha = a;
+      fctx.setTransform(1, 0, 0, 1, b.x, b.y);
+      fctx.rotate(b.rot);
+      fctx.drawImage(FOG_SPRITES[b.k], -b.r, -b.r, b.r * 2, b.r * 2);
+    }
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalAlpha = 1;
+  };
 
   const P = [];
   let level = 1; // 1 tranqui, >1 volado
@@ -110,6 +171,7 @@
       ctx.drawImage(SPRITES[p.k], p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
     ctx.globalAlpha = 1;
+    drawFog(t, dt);
   };
 
   let lastMove = 0;
@@ -146,6 +208,7 @@
     reduce,
     init() {
       document.body.prepend(layer);
+      document.body.appendChild(fog);
       document.body.appendChild(top);
       document.body.prepend(cv);
       if (reduce) return;
