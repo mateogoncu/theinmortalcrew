@@ -9,15 +9,15 @@ Arriba a la derecha está el selector **Ver como: Socio / Admin**.
 
 **Socio**
 - Catálogo con filtros (tipo, momento del día, efectos, sabores, THC mínimo, ocultar agotadas), búsqueda y orden.
-- Botón `+ 1 g` en cada variedad; el pedido respeta el stock y avisa del límite mensual.
+- Botón `+ 1 g` en cada variedad (las agotadas no se pueden pedir); el pedido avisa del límite mensual.
 - Ficha de cada variedad: galería, THC, sabores, efectos, terpenos, ficha de cultivo (fechas, sala, luz, CO₂…) y la bitácora/blog con texto, fotos y videos.
 - "Copiar pedido": copia la lista al portapapeles para pegarla en WhatsApp (o la abre directo en WhatsApp).
 - "Modo volado": sube los efectos (humo, chalas, colores).
 
 **Admin**
-- Panel con stock editable (±5 g o a mano), publicar/ocultar, borrar.
+- Panel para marcar cada variedad como disponible/agotada, publicar/ocultar y borrar.
 - "Nueva tanda" con editor por secciones y vista previa en vivo de la tarjeta.
-- "＋ Nueva tanda" en una variedad existente copia su perfil: solo hay que cargar gramos y fechas.
+- "＋ Nueva tanda" en una variedad existente copia su perfil: solo hay que cargar las fechas y lo nuevo de la tanda.
 - Subida de fotos (portada y bitácora), bloques de texto/imagen/video (links de YouTube).
 - Ajustes: nombre del club, número de WhatsApp, límite mensual, saludo del mensaje.
 

@@ -17,6 +17,7 @@
       strains: clone(window.SEED_STRAINS), settings: clone(window.SEED_SETTINGS),
       cart: {}, member: { name: "", note: "" }, volado: false,
     }, saved || {});
+    S.strains.forEach(s => { if (s.available === undefined) s.available = (s.stock ?? 1) > 0; delete s.stock; });
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
@@ -113,11 +114,8 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
     const s = byId(id);
     if (!s) return;
     const prev = S.cart[id] || 0;
-    q = Math.max(0, Math.min(s.stock, q));
-    if (q === prev) {
-      if (q >= s.stock && from) toast(`Esa es toda la ${s.name} que queda 😅`);
-      return;
-    }
+    q = s.available ? Math.max(0, q) : 0;
+    if (q === prev) return;
     if (q) S.cart[id] = q; else delete S.cart[id];
     save();
     if (from && q > prev) {
@@ -133,9 +131,9 @@ ${cluster(id + "b", [[160, 200, 18], [192, 205, 19], [228, 200, 18], [175, 172, 
   function qtyCtl(s, big) {
     const q = S.cart[s.id] || 0;
     let inner;
-    if (s.stock <= 0) inner = `<span class="out">Sin stock</span>`;
+    if (!s.available) inner = `<span class="out">Agotada</span>`;
     else if (!q) inner = `<button class="add" data-act="add" data-id="${s.id}" type="button">+ 1 g</button>`;
-    else inner = `<div class="stepper"><button data-act="dec" data-id="${s.id}" type="button" aria-label="Quitar 1 g">−</button><b>${q} g</b><button data-act="add" data-id="${s.id}" type="button" aria-label="Sumar 1 g" ${q >= s.stock ? "disabled" : ""}>+</button></div>`;
+    else inner = `<div class="stepper"><button data-act="dec" data-id="${s.id}" type="button" aria-label="Quitar 1 g">−</button><b>${q} g</b><button data-act="add" data-id="${s.id}" type="button" aria-label="Sumar 1 g">+</button></div>`;
     return `<div class="qty${big ? " big" : ""}" data-qty="${s.id}">${inner}</div>`;
   }
 
@@ -239,27 +237,25 @@ ${items.length ? `
       if (F.effects.size && !s.effects.some(m => F.effects.has(m))) return false;
       if (F.flavors.size && !s.flavors.some(m => F.flavors.has(m))) return false;
       if (F.thc && (!s.thc || s.thc[1] < F.thc)) return false;
-      if (F.stockOnly && s.stock <= 0) return false;
+      if (F.stockOnly && !s.available) return false;
       return true;
     });
     const sorters = {
       new: (a, b) => b.updated.localeCompare(a.updated),
       thc: (a, b) => (b.thc?.[1] || 0) - (a.thc?.[1] || 0),
       az: (a, b) => a.name.localeCompare(b.name),
-      stock: (a, b) => b.stock - a.stock,
     };
     list.sort(sorters[F.sort]);
-    list.sort((a, b) => (a.stock <= 0) - (b.stock <= 0)); // agotadas al final
+    list.sort((a, b) => b.available - a.available); // agotadas al final (sort estable: respeta el orden elegido)
     return list;
   }
 
   function card(s, i = 0, preview = false) {
-    const out = s.stock <= 0;
+    const out = !s.available;
     const thcW = s.thc ? Math.min(100, s.thc[1] / 35 * 100) : 0;
     return `<article class="card${out ? " is-out" : ""}${preview ? " is-preview" : ""}" style="--a:${s.colors[0]};--b:${s.colors[1]};--i:${i}">
 <div class="card-pic">${cover(s)}
   <div class="badges"><span class="badge ${TYPE_CLS[s.type] || ""}">${esc(s.type)}</span>${isNew(s) && !out ? `<span class="badge new">Nueva</span>` : ""}</div>
-  ${!out && s.stock <= 8 ? `<span class="badge low">🔥 Quedan ${s.stock} g</span>` : ""}
   ${out ? `<span class="stamp">Agotada</span>` : ""}
 </div>
 <div class="card-body">
@@ -268,7 +264,7 @@ ${items.length ? `
   <div class="thc-mini"><span>THC</span><i><u style="width:${thcW}%"></u></i><b>${thcTxt(s)}</b></div>
   <div class="tags">${s.flavors.slice(0, 3).map(f => `<span class="tag">${esc(f)}</span>`).join("")}</div>
   ${s.effects.length ? `<p class="eff">✦ ${s.effects.slice(0, 3).map(esc).join(" · ")}</p>` : ""}
-  <div class="card-foot"><span class="stock">${out ? "Volvé pronto" : `${s.stock} g disp.`}</span>${preview ? `<div class="qty"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s)}</div>
+  <div class="card-foot"><span class="stock">${out ? "Volvé pronto" : `Tanda ${esc(s.batch)}`}</span>${preview ? `<div class="qty"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s)}</div>
 </div></article>`;
   }
 
@@ -301,20 +297,20 @@ ${items.length ? `
 
   function renderCatalog() {
     const pub = published();
-    const avail = pub.filter(s => s.stock > 0);
-    const grams = avail.reduce((t, s) => t + s.stock, 0);
+    const avail = pub.filter(s => s.available);
+    const curBatch = Math.max(0, ...pub.map(s => +s.batch || 0));
     const newest = pub.reduce((m, s) => s.updated > m ? s.updated : m, "");
     const names = avail.map(s => s.name);
     const marquee = [...names, ...names].map(n => `<span>${esc(n)}</span><i>${FX.leafSVG()}</i>`).join("");
     app.innerHTML = `
 <section class="hero">
   <div class="hero-txt">
-    <p class="kicker"><span class="dot-live"></span> Tanda ${Math.max(0, ...pub.map(s => +s.batch || 0))} recién salida del frasco</p>
+    <p class="kicker"><span class="dot-live"></span> Tanda ${curBatch} recién salida del frasco</p>
     <h1 class="mega" aria-label="${esc(S.settings.club)}">${esc(S.settings.club).split(" ").map((w, i) => `<span style="--d:${i}">${w}</span>`).join("")}</h1>
     <p class="lead">Elegí de a gramo, armá tu pedido y mandalo por WhatsApp. Sin vueltas, sin pagar online.</p>
     <div class="stats">
       <div><b>${avail.length}</b><span>variedades</span></div>
-      <div><b>${grams} g</b><span>disponibles</span></div>
+      <div><b>#${curBatch}</b><span>tanda actual</span></div>
       <div><b>${agoTxt(newest)}</b><span>última tanda</span></div>
     </div>
   </div>
@@ -334,7 +330,7 @@ ${items.length ? `
         <input id="q" type="search" placeholder="Buscá por nombre, sabor, efecto…" value="${esc(F.q)}" aria-label="Buscar"></label>
       <button class="btn f-btn" data-act="fToggle" type="button">Filtros <b id="fBtnN"></b></button>
       <label class="sort"><span>Ordenar</span><select id="sort">
-        <option value="new">Más nuevas</option><option value="thc">Más THC</option><option value="az">A–Z</option><option value="stock">Más stock</option>
+        <option value="new">Más nuevas</option><option value="thc">Más THC</option><option value="az">A–Z</option>
       </select></label>
     </div>
     <p class="count" id="count"></p>
@@ -362,7 +358,7 @@ ${items.length ? `
       ["🌱", "Plantada", g.planted], ["🌸", "Pasó a flora", g.flower], ["✂️", "Cosecha", g.harvest],
       ["🫙", "Curado", g.cure ? `${g.cure} días` : null, true],
     ].filter(x => x[2]);
-    const related = published().filter(o => o.id !== s.id && o.stock > 0)
+    const related = published().filter(o => o.id !== s.id && o.available)
       .map(o => ({ o, sc: o.effects.filter(e => s.effects.includes(e)).length + (o.type === s.type) }))
       .sort((a, b) => b.sc - a.sc).slice(0, 3).map(x => x.o);
     const tagRow = (title, arr, cls = "") => arr.length ? `<div class="d-tags"><h4>${title}</h4><div class="tags">${arr.map(t => `<span class="tag ${cls}">${esc(t)}</span>`).join("")}</div></div>` : "";
@@ -387,7 +383,7 @@ ${admin ? `<div class="admin-strip"><span>👀 Vista previa como socio${s.status
       ${s.cbd ? `<p class="cbd">CBD ${esc(s.cbd)}</p>` : ""}
     </div>
     <div class="d-buy">
-      <div><b class="d-stock">${s.stock > 0 ? `${s.stock} g` : "Agotada"}</b><span>${s.stock > 0 ? "disponibles en esta tanda" : "esperá la próxima tanda"}</span></div>
+      <div><b class="d-stock">${s.available ? "Disponible" : "Agotada"}</b><span>${s.available ? "Sumá de a 1 g a tu pedido" : "Esperá la próxima tanda"}</span></div>
       ${admin ? `<div class="qty big"><span class="add fake">+ 1 g</span></div>` : qtyCtl(s, true)}
     </div>
     ${tagRow("Sabores y aroma", s.flavors)}
@@ -437,27 +433,27 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
     const pub = published();
     const kpis = [
       ["Publicadas", pub.length, "🌿"],
-      ["Gramos en stock", pub.reduce((t, s) => t + Math.max(0, s.stock), 0) + " g", "⚖️"],
+      ["Disponibles", pub.filter(s => s.available).length, "✅"],
       ["Borradores", S.strains.filter(s => s.status === "draft").length, "📝"],
-      ["Agotadas", pub.filter(s => s.stock <= 0).length, "🫙"],
+      ["Agotadas", pub.filter(s => !s.available).length, "🫙"],
     ];
     const list = [...S.strains].sort((a, b) => (b.batch - a.batch) || a.name.localeCompare(b.name));
     app.innerHTML = `
 <div class="admin">
   <div class="admin-head">
-    <div><p class="kicker">🔧 Panel del club</p><h1>Tandas y stock</h1><p class="sub">Publicá una tanda nueva en un par de minutos. Lo que marques como publicada aparece al toque en el catálogo.</p></div>
+    <div><p class="kicker">🔧 Panel del club</p><h1>Tandas</h1><p class="sub">Publicá una tanda nueva en un par de minutos. Lo que marques como publicada aparece al toque en el catálogo.</p></div>
     <a class="btn primary big" href="#/admin/nueva">+ Nueva tanda</a>
   </div>
   <div class="kpis">${kpis.map(([k, v, ic]) => `<div class="kpi"><span>${ic}</span><b>${v}</b><small>${k}</small></div>`).join("")}</div>
   <div class="a-list">
-    <div class="a-row a-hrow"><span></span><span>Variedad</span><span>Estado</span><span>Stock</span><span></span></div>
+    <div class="a-row a-hrow"><span></span><span>Variedad</span><span>Estado</span><span>Disponibilidad</span><span></span></div>
     ${list.map(s => {
-      const st = s.status !== "published" ? ["draft", "Borrador"] : s.stock <= 0 ? ["out", "Agotada"] : ["pub", "Publicada"];
+      const st = s.status !== "published" ? ["draft", "Borrador"] : ["pub", "Publicada"];
       return `<div class="a-row" data-id="${s.id}">
       <div class="a-thumb" style="--a:${s.colors[0]};--b:${s.colors[1]}">${cover(s)}</div>
       <div class="a-main"><b>${esc(s.name)}</b><span>Tanda ${esc(s.batch)} · ${esc(s.type)} · THC ${thcTxt(s)} · ${agoTxt(s.updated)}</span></div>
       <div class="a-status"><button type="button" class="pill st-${st[0]}" data-act="toggleStatus" data-id="${s.id}" title="${s.status === "published" ? "Pasar a borrador (ocultar)" : "Publicar"}">${st[1]}</button></div>
-      <div class="a-stock"><button type="button" data-act="stk" data-id="${s.id}" data-d="-5" aria-label="Restar 5 g">−5</button><label><input type="number" min="0" inputmode="numeric" value="${s.stock}" data-stock="${s.id}" aria-label="Gramos de ${esc(s.name)}"><span>g</span></label><button type="button" data-act="stk" data-id="${s.id}" data-d="5" aria-label="Sumar 5 g">+5</button></div>
+      <div class="a-avail"><button type="button" class="avail ${s.available ? "on" : ""}" data-act="toggleAvail" data-id="${s.id}" aria-pressed="${s.available}"><span class="avail-knob"></span>${s.available ? "Disponible" : "Agotada"}</button></div>
       <div class="a-actions">
         <a class="btn sm" href="#/admin/editar/${s.id}">Editar</a>
         <a class="btn sm ghost" href="#/admin/ver/${s.id}">Ver</a>
@@ -495,7 +491,7 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
     const last = [...S.strains].sort((a, b) => b.batch - a.batch)[0];
     const g = last?.grow || {};
     return {
-      id: null, name: "", batch: maxBatch() + 1, status: "published", stock: 0, type: "Híbrida", ratio: "",
+      id: null, name: "", batch: maxBatch() + 1, status: "published", available: true, type: "Híbrida", ratio: "",
       genetics: "", breeder: "", thc: [18, 24], cbd: "", moment: [], colors: PRESETS[(Math.random() * PRESETS.length) | 0].slice(),
       flavors: [], effects: [], terpenes: [], cover: null, updated: today(),
       grow: { env: g.env || "Indoor", room: g.room || "", light: g.light || "", co2: !!g.co2, co2ppm: g.co2ppm || "", medium: g.medium || "", nutrients: g.nutrients || "", training: g.training || "", planted: "", flower: "", harvest: "", cure: 21 },
@@ -504,7 +500,7 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
   }
   function draftFrom(src) {
     const d = clone(src);
-    Object.assign(d, { id: null, batch: maxBatch() + 1, stock: 0, cover: null, blog: [{ t: "text", md: "" }], status: "published", updated: today() });
+    Object.assign(d, { id: null, batch: maxBatch() + 1, available: true, cover: null, blog: [{ t: "text", md: "" }], status: "published", updated: today() });
     Object.assign(d.grow, { planted: "", flower: "", harvest: "" });
     return d;
   }
@@ -563,9 +559,9 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
         <div class="form-grid">
           ${inp("name", "Nombre de la variedad *", 'required placeholder="Ej: Temptation"')}
           ${inp("batch", "Nº de tanda", 'type="number" min="1" data-type="num"')}
-          ${inp("stock", "Gramos disponibles *", 'type="number" min="0" data-type="num" inputmode="numeric"')}
         </div>
         <div class="fld"><span>Tipo</span>${seg("type", ["Índica", "Híbrida", "Sativa"])}</div>
+        <div class="fld"><span>Disponibilidad</span><div class="seg" role="group"><button type="button" data-act="edAvail" data-val="1" aria-pressed="${E.available}">✅ Disponible</button><button type="button" data-act="edAvail" data-val="0" aria-pressed="${!E.available}">🫙 Agotada</button></div></div>
         <div class="fld"><span>Estado</span>${seg("status", ["published", "draft"]).replace(">published<", ">🟢 Publicada<").replace(">draft<", ">📝 Borrador<")}</div>
       </div></details>
 
@@ -677,7 +673,6 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
   function saveDraft(status, btn) {
     E.name = E.name.trim();
     if (!E.name) { toast("Ponele nombre a la variedad 🙏"); $('[name="name"]')?.focus(); return; }
-    if (!(E.stock >= 0)) E.stock = 0;
     if (E.thc && (isNaN(E.thc[0]) || isNaN(E.thc[1]))) E.thc = null;
     if (E.thc && E.thc[0] > E.thc[1]) E.thc.reverse();
     E.blog = E.blog.filter(b => b.t === "text" ? b.md.trim() : b.t === "image" ? b.src : true);
@@ -740,10 +735,16 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
       save(); renderAdmin();
       toast(s.status === "published" ? `🟢 ${esc(s.name)} publicada` : `📝 ${esc(s.name)} oculta (borrador)`);
     },
-    stk(el) {
+    toggleAvail(el) {
       const s = byId(el.dataset.id);
-      s.stock = Math.max(0, s.stock + +el.dataset.d);
+      s.available = !s.available;
       save(); renderAdmin();
+      toast(s.available ? `✅ ${esc(s.name)} disponible` : `🫙 ${esc(s.name)} marcada como agotada`);
+    },
+    edAvail(el) {
+      E.available = el.dataset.val === "1";
+      $$('[data-act="edAvail"]').forEach(b => b.setAttribute("aria-pressed", b === el));
+      updatePreview();
     },
     dup(el) { copiedFrom = el.dataset.id; pendingDraft = draftFrom(byId(el.dataset.id)); location.hash = "#/admin/nueva"; },
     del(el) {
@@ -818,15 +819,12 @@ ${related.length ? `<section class="d-sec"><h2>Si te gusta esta, probá…</h2><
     if (t.id === "sort") { F.sort = t.value; renderGrid(); return; }
     if (t.id === "stockOnly") { F.stockOnly = t.checked; renderGrid(); return; }
     if (t.id === "role") { location.hash = t.value === "admin" ? "#/admin" : "#/"; return; }
-    if (t.dataset.stock) {
-      const s = byId(t.dataset.stock); s.stock = Math.max(0, Math.round(+t.value || 0)); save(); renderAdmin(); return;
-    }
     if (t.id === "copyFrom") {
       if (!t.value) return;
       copiedFrom = t.value;
       pendingDraft = draftFrom(byId(t.value));
       renderEditor(null);
-      toast("⚡ Perfil copiado. Solo cargá los gramos y las fechas nuevas.");
+      toast("⚡ Perfil copiado. Solo cargá las fechas y lo nuevo de esta tanda.");
       return;
     }
     if (t.id === "thcUnknown") {
