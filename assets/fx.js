@@ -1,6 +1,13 @@
 /* Efectos: humo en canvas, chalas flotando, bocanadas y lluvia de hojas. */
 (function () {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // iPhone/iPad (todos los navegadores de iOS son WebKit), Safari de escritorio y pantallas táctiles
+  // van en modo "lite": sin filtros SVG, humo a 30 fps y a menor resolución.
+  const ua = navigator.userAgent;
+  const webkit = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ||
+    (/Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua));
+  const lite = webkit || matchMedia("(pointer: coarse)").matches;
+  document.documentElement.classList.add(lite ? "fx-lite" : "fx-full");
 
   const LEAFLETS = [[-80, .5], [-54, .75], [-27, .92], [0, 1], [27, .92], [54, .75], [80, .5]];
   const leafPaths = LEAFLETS.map(([a, l]) =>
@@ -12,11 +19,19 @@
   const cv = document.createElement("canvas");
   cv.id = "smoke";
   const ctx = cv.getContext("2d");
-  const SCALE = 0.5; // el humo es borroso: renderizar a media resolución alcanza y rinde mejor
-  let W = 0, H = 0;
+  const SCALE = lite ? 0.35 : 0.5; // el humo es borroso: renderizar a baja resolución alcanza y rinde mejor
+  const SZ = SCALE / 0.5; // mismo tamaño visual de las bocanadas en cualquier resolución
+  const FRAME = lite ? 1000 / 30 : 1000 / 60; // tope de fps (en pantallas de 120 Hz no hace falta más)
+  let W = 0, H = 0, cssW = 0;
+  // En iOS la barra de direcciones aparece/desaparece al scrollear y dispara "resize":
+  // solo re-dimensionamos si cambia el ancho, y el alto cubre la pantalla completa.
   const resize = () => {
-    W = cv.width = Math.ceil(innerWidth * SCALE);
-    H = cv.height = Math.ceil(innerHeight * SCALE);
+    if (innerWidth === cssW) return;
+    cssW = innerWidth;
+    const cssH = Math.max(innerHeight, lite ? screen.height : 0);
+    W = cv.width = Math.ceil(cssW * SCALE);
+    H = cv.height = Math.ceil(cssH * SCALE);
+    cv.style.width = cssW + "px"; cv.style.height = cssH + "px";
   };
 
   const sprite = (rgb) => {
@@ -41,14 +56,13 @@
   const P = [];
   let level = 1; // 1 tranqui, >1 volado
   const add = (x, y, o = {}) => {
-    if (P.length > (level > 1 ? 420 : 260)) P.shift();
+    if (P.length > (level > 1 ? (lite ? 170 : 420) : (lite ? 110 : 260))) P.shift();
     P.push({
       x, y,
       vx: o.vx ?? (Math.random() - .5) * .3,
       vy: o.vy ?? -(.25 + Math.random() * .45),
-      r: o.r ?? 30 + Math.random() * 40,
-      g: o.g ?? .25 + Math.random() * .35,
-      rot: Math.random() * 6.28, vr: (Math.random() - .5) * .01,
+      r: (o.r ?? 30 + Math.random() * 40) * SZ,
+      g: (o.g ?? .25 + Math.random() * .35) * SZ,
       life: 0, max: o.max ?? 260 + Math.random() * 220,
       a: o.a ?? .55,
       k: o.k ?? kinds()[(Math.random() * kinds().length) | 0],
@@ -61,7 +75,7 @@
   const exhale = () => {
     const left = Math.random() < .5;
     const x0 = left ? -20 : W + 20, y0 = H * (.55 + Math.random() * .4);
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < (lite ? 14 : 26); i++) {
       add(x0, y0 + (Math.random() - .5) * 60, {
         vx: (left ? 1 : -1) * (1.2 + Math.random() * 2.2), vy: -(.4 + Math.random() * 1.1),
         r: 24 + Math.random() * 36, g: .45 + Math.random() * .4, a: .5, max: 240 + Math.random() * 160,
@@ -70,14 +84,16 @@
   };
   const tick = (t) => {
     if (!running) return;
-    const dt = Math.min(3, (t - last) / 16.7 || 1);
+    requestAnimationFrame(tick);
+    if (t - last < FRAME - 2) return;
+    const dt = Math.min(4, (t - last) / 16.7 || 1);
     last = t;
     // menos humo en pantallas chicas, pero en modo volado no tan poco
     acc += dt * 0.09 * level * (level > 1 ? Math.max(.65, Math.min(1, W / 600)) : Math.min(1, W / 600));
     if (level > 1 && t > nextExhale) { if (nextExhale) exhale(); nextExhale = t + 5000 + Math.random() * 4000; }
     while (acc > 1) { acc--; add(Math.random() * W, H + 30, {}); }
     ctx.clearRect(0, 0, W, H);
-    ctx.globalCompositeOperation = "screen"; // "screen" no satura a blanco como "lighter"
+    ctx.globalCompositeOperation = "source-over"; // el modo más rápido en todos los navegadores
     for (let i = P.length - 1; i >= 0; i--) {
       const p = P[i];
       p.life += dt;
@@ -86,17 +102,13 @@
       p.y += p.vy * dt;
       p.vx *= .995; p.vy *= .998;
       p.r += p.g * dt;
-      p.rot += p.vr * dt;
       const f = p.life / p.max;
       const alpha = p.a * Math.min(1, f * 6) * (1 - f);
       if (alpha <= 0.003) continue;
       ctx.globalAlpha = alpha;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      ctx.drawImage(SPRITES[p.k], -p.r, -p.r, p.r * 2, p.r * 2);
-      ctx.restore();
+      ctx.drawImage(SPRITES[p.k], p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
     ctx.globalAlpha = 1;
-    requestAnimationFrame(tick);
   };
 
   let lastMove = 0;
@@ -118,9 +130,9 @@
       const size = 28 + Math.random() * 70;
       el.className = "fleaf";
       el.style.cssText = `left:${Math.random() * 100}%;width:${size}px;color:${LEAF_COLORS[i % LEAF_COLORS.length]};` +
-        `animation-duration:${18 + Math.random() * 22}s,${6 + Math.random() * 6}s;animation-delay:${-Math.random() * 40}s,${-Math.random() * 6}s;` +
+        `animation-duration:${18 + Math.random() * 22}s;animation-delay:${-Math.random() * 40}s;` +
         `--rot:${(Math.random() * 2 - 1) * 540}deg;--sway:${20 + Math.random() * 60}px;opacity:${.06 + Math.random() * .12}`;
-      el.innerHTML = leafSVG();
+      el.innerHTML = `<i style="animation-duration:${6 + Math.random() * 6}s;animation-delay:${-Math.random() * 6}s">${leafSVG()}</i>`;
       layer.appendChild(el);
     }
   };
@@ -136,8 +148,8 @@
       resize();
       addEventListener("resize", resize);
       addEventListener("pointermove", onMove, { passive: true });
-      for (let i = 0; i < 24; i++) add(Math.random() * W, Math.random() * H, { life: 0 });
-      fillLeaves(innerWidth < 600 ? 7 : 12);
+      for (let i = 0; i < (lite ? 12 : 24); i++) add(Math.random() * W, Math.random() * H, { life: 0 });
+      fillLeaves(lite ? 6 : 12);
       requestAnimationFrame(tick);
       document.addEventListener("visibilitychange", () => {
         running = !document.hidden;
@@ -146,7 +158,7 @@
     },
     setLevel(v) {
       level = v;
-      if (!reduce) fillLeaves((innerWidth < 600 ? 7 : 12) * (v > 1 ? 2 : 1));
+      if (!reduce) fillLeaves((lite ? 5 : 12) * (v > 1 ? 2 : 1));
     },
     /** bocanada de humo desde un punto de la pantalla */
     puff(x, y, n = 10) {
@@ -168,6 +180,7 @@
     /** lluvia de chalas */
     leafBurst(x, y, n = 26) {
       if (reduce) return;
+      if (lite) n = Math.min(n, 16);
       for (let i = 0; i < n; i++) {
         const el = document.createElement("span");
         el.className = "burst-leaf";
@@ -186,5 +199,6 @@
       this.puff(x, y, 18);
     },
   };
+  FX.lite = lite;
   window.FX = FX;
 })();
