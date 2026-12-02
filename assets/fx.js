@@ -26,12 +26,13 @@
   // En iOS la barra de direcciones aparece/desaparece al scrollear y dispara "resize":
   // solo re-dimensionamos si cambia el ancho, y el alto cubre la pantalla completa.
   const resize = () => {
-    if (innerWidth === cssW) return;
-    cssW = innerWidth;
+    const vw = document.documentElement.clientWidth;
+    if (vw === cssW) return;
+    cssW = vw;
     const cssH = Math.max(innerHeight, lite ? screen.height : 0);
     W = cv.width = Math.ceil(cssW * SCALE);
     H = cv.height = Math.ceil(cssH * SCALE);
-    cv.style.width = cssW + "px"; cv.style.height = cssH + "px";
+    cv.style.height = cssH + "px";
   };
 
   const sprite = (rgb) => {
@@ -122,16 +123,18 @@
   /* ---------- chalas flotando ---------- */
   const layer = document.createElement("div");
   layer.id = "leaves";
+  const top = document.createElement("div");
+  top.id = "fxTop";
   const LEAF_COLORS = ["#7dff6a", "#b98cff", "#3ddc84", "#ffd15c", "#ff7ad9"];
   const fillLeaves = (n) => {
     layer.innerHTML = "";
     for (let i = 0; i < n; i++) {
       const el = document.createElement("span");
-      const size = 28 + Math.random() * 70;
+      const size = 28 + Math.random() * 70, sway = 20 + Math.random() * 60;
       el.className = "fleaf";
-      el.style.cssText = `left:${Math.random() * 100}%;width:${size}px;color:${LEAF_COLORS[i % LEAF_COLORS.length]};` +
+      el.style.cssText = `left:clamp(${sway}px, ${Math.random() * 100}%, calc(100% - ${Math.round(size + sway)}px));width:${size}px;color:${LEAF_COLORS[i % LEAF_COLORS.length]};` +
         `animation-duration:${18 + Math.random() * 22}s;animation-delay:${-Math.random() * 40}s;` +
-        `--rot:${(Math.random() * 2 - 1) * 540}deg;--sway:${20 + Math.random() * 60}px;opacity:${.06 + Math.random() * .12}`;
+        `--rot:${(Math.random() * 2 - 1) * 540}deg;--sway:${sway}px;opacity:${.06 + Math.random() * .12}`;
       el.innerHTML = `<i style="animation-duration:${6 + Math.random() * 6}s;animation-delay:${-Math.random() * 6}s">${leafSVG()}</i>`;
       layer.appendChild(el);
     }
@@ -143,6 +146,7 @@
     reduce,
     init() {
       document.body.prepend(layer);
+      document.body.appendChild(top);
       document.body.prepend(cv);
       if (reduce) return;
       resize();
@@ -174,7 +178,7 @@
       el.className = "pop";
       el.innerHTML = `${leafSVG("#7dff6a")}<b>${text}</b>`;
       el.style.left = x + "px"; el.style.top = y + "px";
-      document.body.appendChild(el);
+      top.appendChild(el);
       setTimeout(() => el.remove(), 1100);
     },
     /** lluvia de chalas */
@@ -187,7 +191,7 @@
         el.style.left = x + "px"; el.style.top = y + "px";
         el.style.color = LEAF_COLORS[i % LEAF_COLORS.length];
         el.innerHTML = leafSVG();
-        document.body.appendChild(el);
+        top.appendChild(el);
         const a = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.3, d = 120 + Math.random() * 260;
         const dx = Math.cos(a) * d, dy = Math.sin(a) * d;
         el.animate([

@@ -342,7 +342,7 @@ ${items.length ? `
     <span class="tap">tocá la chala</span>
   </button>
 </section>
-<div class="marquee" aria-hidden="true"><div class="marquee-track">${marquee}</div></div>
+<div class="marquee-wrap" aria-hidden="true"><div class="marquee"><div class="marquee-track">${marquee}</div></div></div>
 <section class="shop" id="shop">
   <aside class="filters" id="filters">${filtersHTML()}</aside>
   <div class="results">
