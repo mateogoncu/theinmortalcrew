@@ -83,7 +83,7 @@ html.fx-lite body.volado .vid-fake > svg, html.fx-lite body.volado .hero-leaf sv
 }
 body.volado .mega span { animation: wobble 2.4s ease-in-out infinite alternate, glowtxt 6s linear infinite; animation-delay: calc(var(--d) * -.4s), 0s; }
 /* con más humo, sombra detrás del texto suelto para que se siga leyendo */
-body.volado .lead, body.volado .kicker, body.volado .count, body.volado .d-gen, body.volado .b-text, body.volado .sub, body.volado .tl-sum { text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 18px rgba(0, 0, 0, .85); }
+body.volado .kicker, body.volado .count, body.volado .d-gen, body.volado .b-text, body.volado .sub, body.volado .tl-sum { text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 18px rgba(0, 0, 0, .85); }
 @keyframes wobble { from { transform: skewX(-6deg) translateY(-3px); } to { transform: skewX(6deg) translateY(3px); } }
 @keyframes float { from { translate: 0 -4px; } to { translate: 0 5px; } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -142,12 +142,12 @@ body.is-admin .cart-btn, body.is-admin .vibe { display: none; }
 
 /* ---------- hero ---------- */
 .hero { overflow-x: clip; max-width: 1320px; margin: 0 auto; padding: clamp(28px, 6vw, 80px) max(16px, 4vw) clamp(20px, 4vw, 48px); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr); gap: 32px; align-items: center; }
-.mega { font: 400 clamp(52px, 10vw, 132px)/.86 var(--display); margin: 6px 0 18px; display: flex; flex-direction: column; letter-spacing: -1px; }
+.mega { font: 400 clamp(52px, 10vw, 132px)/.86 var(--display); margin: 6px 0 26px; display: flex; flex-direction: column; letter-spacing: -1px; }
 .mega span { display: block; width: fit-content; background: linear-gradient(100deg, var(--lime) 0%, #e6ff8a 25%, var(--violet) 55%, var(--pink) 80%, var(--lime) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glowtxt 7s linear infinite, enter .9s var(--ease) both; animation-delay: 0s, calc(var(--d) * .12s); }
 .mega span:nth-child(2) { margin-left: .35em; }
 @keyframes glowtxt { to { background-position: 250% 0; } }
 @keyframes enter { from { opacity: 0; transform: translateY(30px) rotate(-3deg); } }
-.lead { font-size: clamp(17px, 2vw, 21px); color: #cfe2d3; max-width: 46ch; margin: 0 0 24px; }
+
 .stats { display: flex; flex-wrap: wrap; gap: 10px; }
 .stats div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 16px; }
 .stats b { display: block; font: 400 22px/1.1 var(--display); color: var(--ink); }

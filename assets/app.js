@@ -328,7 +328,6 @@ ${items.length ? `
   <div class="hero-txt">
     <p class="kicker"><span class="dot-live"></span> Tanda ${curBatch} recién salida del frasco</p>
     <h1 class="mega" aria-label="${esc(S.settings.club)}">${esc(S.settings.club).split(" ").map((w, i) => `<span style="--d:${i}">${w}</span>`).join("")}</h1>
-    <p class="lead">Elegí de a gramo, armá tu pedido y mandalo por WhatsApp. Sin vueltas, sin pagar online.</p>
     <div class="stats">
       <div><b>${avail.length}</b><span>variedades</span></div>
       <div><b>#${curBatch}</b><span>tanda actual</span></div>
