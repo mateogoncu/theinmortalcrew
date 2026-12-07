@@ -84,6 +84,25 @@
     b.a = .3 + Math.random() * .5; b.ph = Math.random() * 6.28;
   }
   let fogAmt = 0, fogDrawn = false;
+  // pasar el dedo o el mouse abre un hueco en el humo, que se vuelve a cerrar solo
+  const HOLE = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(.5, "rgba(0,0,0,.7)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return c;
+  })();
+  const holes = [];
+  let lastHole = 0;
+  const clearFog = (cx, cy, big) => {
+    if (!fogAmt) return;
+    const now = performance.now();
+    if (!big && now - lastHole < 30) return;
+    lastHole = now;
+    if (holes.length > 40) holes.shift();
+    holes.push({ x: cx * FS, y: cy * FS, r: (big ? 110 : 80) * FS, life: 0, max: big ? 110 : 90 });
+  };
   const drawFog = (t, dt) => {
     const target = level > 1 ? 1 : 0;
     // se llena en ~5 s; al salir del modo volado se "ventila" en ~2 s
@@ -112,6 +131,18 @@
       fctx.drawImage(FOG_SPRITES[b.k], -b.r, -b.r, b.r * 2, b.r * 2);
     }
     fctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (holes.length) {
+      fctx.globalCompositeOperation = "destination-out";
+      for (let i = holes.length - 1; i >= 0; i--) {
+        const h = holes[i];
+        h.life += dt;
+        if (h.life > h.max) { holes.splice(i, 1); continue; }
+        const f = h.life / h.max, r = h.r * (1 + f * .6); // el hueco se abre un poco y se va llenando
+        fctx.globalAlpha = .85 * Math.pow(1 - f, 1.5);
+        fctx.drawImage(HOLE, h.x - r, h.y - r, r * 2, r * 2);
+      }
+      fctx.globalCompositeOperation = "source-over";
+    }
     fctx.globalAlpha = 1;
   };
 
@@ -179,6 +210,7 @@
     const now = performance.now();
     if (now - lastMove < (level > 1 ? 25 : 55)) return;
     lastMove = now;
+    clearFog(e.clientX, e.clientY);
     add(e.clientX * SCALE, e.clientY * SCALE, { r: 8 + Math.random() * 10, g: .35, a: .32, max: 120, vy: -.3 - Math.random() * .3 });
   };
 
@@ -215,6 +247,9 @@
       resize();
       addEventListener("resize", resize);
       addEventListener("pointermove", onMove, { passive: true });
+      // en el celu, al scrollear el navegador corta los pointer events: usamos los touch
+      addEventListener("touchmove", e => { const t = e.touches[0]; if (t) clearFog(t.clientX, t.clientY); }, { passive: true });
+      addEventListener("pointerdown", e => clearFog(e.clientX, e.clientY, true), { passive: true });
       for (let i = 0; i < (lite ? 12 : 24); i++) add(Math.random() * W, Math.random() * H, { life: 0 });
       fillLeaves(lite ? 6 : 12);
       requestAnimationFrame(tick);
